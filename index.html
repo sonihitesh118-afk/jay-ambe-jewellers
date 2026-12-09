@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jay Ambe Jewellers — Live Multi-User Trading Platform</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    :root {
+      --bg-dark: #090d16;
+      --bg-card: #121928;
+      --border: #253047;
+      --gold: #f5b942;
+      --gold-light: #ffe08a;
+      --silver: #cbd5e1;
+      --green: #10b981;
+      --red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { background: var(--bg-dark); color: var(--text-main); min-height: 100vh; }
+    header {
+      background: linear-gradient(90deg, #0f172a, #231c0d, #0f172a);
+      border-bottom: 2px solid var(--gold);
+      padding: 12px 22px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-logo {
+      width: 44px; height: 44px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--gold), #b45309);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 19px; color: #000;
+    }
+    .brand h1 { font-size: 20px; color: var(--gold-light); letter-spacing: 1px; }
+    .brand p { font-size: 12px; color: var(--text-muted); }
+    .nav-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.2s; }
+    .btn-gold { background: linear-gradient(135deg, var(--gold), #d97706); color: #000; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-main); }
+    .btn-outline:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .live-pill {
+      display: flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px;
+      font-size: 12px; font-weight: 700; background: rgba(16, 185, 129, 0.15); border: 1px solid var(--green); color: var(--green);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: pulse 1.2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+    .ticker-bar { background: #171206; border-bottom: 1px solid #3a2d12; padding: 6px 0; overflow: hidden; white-space: nowrap; font-size: 13px; color: var(--gold-light); }
+    .ticker-text { display: inline-block; padding-left: 100%; animation: scrollText 24s linear infinite; }
+    @keyframes scrollText { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+    .container { max-width: 1380px; margin: 18px auto; padding: 0 18px 40px; }
+    .rates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .rate-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .metal-title { font-size: 17px; font-weight: 700; color: var(--gold-light); }
+    .silver-card .metal-title { color: #e2e8f0; }
+    .purity-tag { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(245, 185, 66, 0.15); color: var(--gold); font-weight: 700; }
+    .silver-card .purity-tag { background: rgba(203, 213, 225, 0.15); color: var(--silver); }
+    .bid-ask { display: flex; gap: 10px; margin-bottom: 10px; }
+    .price-box { flex: 1; background: rgba(0, 0, 0, 0.3); padding: 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.05); }
+    .price-label { font-size: 11px; color: var(--text-muted); margin-bottom: 4px; }
+    .price-val { font-size: 21px; font-weight: 800; }
+    .up { color: var(--green); }
+    .down { color: var(--red); }
+    .card-footer { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px; }
+    .workspace { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+    .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
+    .panel-title { font-size: 16px; font-weight: 700; color: var(--gold-light); }
+    .trade-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .tab-btn { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #0b101b; color: var(--text-muted); font-weight: 700; cursor: pointer; }
+    .tab-btn.buy.active { background: rgba(16,185,129,0.2); border-color: var(--green); color: var(--green); }
+    .tab-btn.sell.active { background: rgba(239,68,68,0.2); border-color: var(--red); color: var(--red); }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { display: block; font-size: 12px; color: var(--text-muted); margin-bottom: 5px; }
+    .form-control { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #090d16; color: var(--text-main); font-size: 14px; }
+    .summary-box { background: #090d16; border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin: 12px 0; font-size: 13px; }
+    .sum-row { display: flex; justify-content: space-between; margin-bottom: 6px; color: var(--text-muted); }
+    .sum-total { display: flex; justify-content: space-between; font-size: 17px; font-weight: 800; color: var(--gold-light); border-top: 1px solid var(--border); padding-top: 8px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; }
+    .status-badge { padding: 3px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; }
+    .st-PENDING { background: rgba(245, 185, 66, 0.2); color: var(--gold); }
+    .st-APPROVED { background: rgba(16, 185, 129, 0.2); color: var(--green); }
+    .st-REJECTED { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+    body.tv-mode header .nav-actions, body.tv-mode .workspace, body.tv-mode .orders-section, body.tv-mode #adminPanel { display: none !important; }
+    body.tv-mode .tv-exit-btn { display: inline-block !important; }
+    body.tv-mode .rates-grid { grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 20px; }
+    body.tv-mode .rate-card { padding: 32px; border-width: 2px; }
+    body.tv-mode .metal-title { font-size: 28px; }
+    body.tv-mode .price-val { font-size: 46px; }
+    body.tv-mode .price-label { font-size: 15px; }
+    body.tv-mode .card-footer { font-size: 17px; padding-top: 14px; }
+    .tv-exit-btn { display: none; }
+    #adminPanel { display: none; margin-bottom: 20px; border: 1px solid var(--gold); }
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 999; align-items: center; justify-content: center; padding: 16px; }
+    .modal { background: var(--bg-card); border: 1px solid var(--gold); border-radius: 14px; max-width: 400px; width: 100%; padding: 22px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-logo">JA</div>
+      <div>
+        <h1>JAY AMBE JEWELLERS</h1>
+        <p id="clockText">Connecting to Live Server...</p>
+      </div>
+    </div>
+    <div class="nav-actions">
+      <div class="live-pill"><span class="dot"></span> LIVE SYNC</div>
+      <button class="btn btn-outline" onclick="toggleTvMode()">📺 TV Display Mode</button>
+      <button class="btn btn-gold" id="adminAuthBtn" onclick="openAdminLogin()">🔐 Admin Login</button>
+    </div>
+    <button class="btn btn-outline tv-exit-btn" onclick="toggleTvMode()">✖ Exit TV Mode</button>
+  </header>
+
+  <div class="ticker-bar">
+    <div class="ticker-text" id="tickerNotice">Welcome to JAY AMBE JEWELLERS — Live Bullion Rates</div>
+  </div>
+
+  <div class="container">
+    <div class="panel" id="adminPanel">
+      <div class="panel-header">
+        <div class="panel-title">👑 Owner Admin Dashboard — Live Broadcast Control</div>
+        <button class="btn btn-outline" onclick="logoutAdmin()">Logout Admin</button>
+      </div>
+      <div class="admin-grid">
+        <div class="form-group"><label>Gold 24K Base (10g ₹)</label><input type="number" class="form-control" id="admGold24" /></div>
+        <div class="form-group"><label>Silver Base (1 Kg ₹)</label><input type="number" class="form-control" id="admSilver" /></div>
+        <div class="form-group"><label>Gold Spread (₹)</label><input type="number" class="form-control" id="admGoldSpread" /></div>
+        <div class="form-group"><label>Silver Spread (₹)</label><input type="number" class="form-control" id="admSilverSpread" /></div>
+      </div>
+      <div class="form-group"><label>TV &amp; App Scrolling Notice</label><input type="text" class="form-control" id="admNotice" /></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;"><input type="checkbox" id="admAutoTick" /> Enable Auto Market Fluctuation</label>
+        <button class="btn btn-gold" onclick="broadcastAdminUpdate()">📡 Update All Screens Live</button>
+      </div>
+    </div>
+
+    <div class="rates-grid">
+      <div class="rate-card">
+        <div class="card-top"><div class="metal-title">GOLD 24K (10g)</div><span class="purity-tag">999.0 PURE</span></div>
+        <div class="bid-ask">
+          <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-24k">₹0</div></div>
+          <div class="price-box"><div class="price-label">BUY</div><div class="price-val" id="buy-24k">₹0</div></div>
+        </div>
+        <div class="card-footer"><span id="hl-24k">H: ₹0 | L: ₹0</span><span id="chg-24k">+0.00%</span></div>
+      </div>
+
+      <div class="rate-card">
+        <div class="card-top"><div class="metal-title">GOLD 22K (10g)</div><span class="purity-tag">916 HALLMARK</span></div>
+        <div class="bid-ask">
+          <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-22k">₹0</div></div>
+          <div class="price-box"><div class="price-label">BUY</div><div class="price-val" id="buy-22k">₹0</div></div>
+        </div>
+        <div class="card-footer"><span id="hl-22k">H: ₹0 | L: ₹0</span><span id="chg-22k">+0.00%</span></div>
+      </div>
+
+      <div class="rate-card">
+        <div class="card-top"><div class="metal-title">GOLD 18K (10g)</div><span class="purity-tag">750 FINE</span></div>
+        <div class="bid-ask">
+          <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-18k">₹0</div></div>
+          <div class="price-box"><div class="price-label">BUY</div><div class="price-val" id="buy-18k">₹0</div></div>
+        </div>
+        <div class="card-footer"><span id="hl-18k">H: ₹0 | L: ₹0</span><span id="chg-18k">+0.00%</span></div>
+      </div>
+
+      <div class="rate-card silver-card">
+        <div class="card-top"><div class="metal-title">SILVER (1 Kg)</div><span class="purity-tag">999 FINE</span></div>
+        <div class="bid-ask">
+          <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-silver">₹0</div></div>
+          <div class="price-box"><div class="price-label">BUY</div><div class="price-val" id="buy-silver">₹0</div></div>
+        </div>
+        <div class="card-footer"><span id="hl-silver">10g: ₹0</span><span id="chg-silver">+0.00%</span></div>
+      </div>
+    </div>
+
+    <div class="workspace">
+      <div class="panel">
+        <div class="panel-header"><div class="panel-title">Customer Trade Booking</div></div>
+        <div class="trade-tabs">
+          <button class="tab-btn buy active" id="tabBuy" onclick="setTradeType('BUY')">BUY (खरीदें)</button>
+          <button class="tab-btn sell" id="tabSell" onclick="setTradeType('SELL')">SELL (बेचें)</button>
+        </div>
+        <div class="form-group">
+          <label>Metal / Purity</label>
+          <select class="form-control" id="tradeMetal" onchange="updateSummary()">
+            <option value="24K">Gold 24K (999) - per 10g</option>
+            <option value="22K">Gold 22K (916) - per 10g</option>
+            <option value="18K">Gold 18K (750) - per 10g</option>
+            <option value="SILVER">Silver (999) - per Kg / Gram</option>
+          </select>
+        </div>
+        <div class="form-group"><label>Weight (Grams)</label><input type="number" class="form-control" id="tradeGrams" value="10" min="1" oninput="updateSummary()" /></div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div class="form-group"><label>Customer Name</label><input type="text" class="form-control" id="custName" placeholder="Aapka Naam" /></div>
+          <div class="form-group"><label>Mobile Number</label><input type="tel" class="form-control" id="custPhone" placeholder="98XXXXXXXX" /></div>
+        </div>
+        <div class="summary-box">
+          <div class="sum-row"><span>Booked Rate:</span><strong id="sumRate">₹0</strong></div>
+          <div class="sum-row"><span>GST (3%):</span><span id="sumGst">₹0</span></div>
+          <div class="sum-total"><span>Net Total:</span><span id="sumTotal">₹0</span></div>
+        </div>
+        <button class="btn btn-green" id="submitTradeBtn" style="width:100%; padding:12px; font-size:15px;" onclick="submitOrder()">SEND BUY REQUEST TO DEALER</button>
+      </div>
+
+      <div class="panel orders-section">
+        <div class="panel-header">
+          <div class="panel-title">Live Order Book (Real-Time)</div>
+          <span style="font-size:12px; color:var(--text-muted);" id="roleLabel">Customer Mode</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Customer</th><th>Order</th><th>Total</th><th>Status</th><th id="actionCol" style="display:none;">Action</th></tr>
+            </thead>
+            <tbody id="ordersBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="adminModal">
+    <div class="modal">
+      <h2 style="color:var(--gold-light); margin-bottom:12px;">Admin Login</h2>
+      <div class="form-group"><label>Enter Admin PIN (Default: 1234)</label><input type="password" class="form-control" id="adminPinInput" placeholder="****" /></div>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button class="btn btn-outline" onclick="closeAdminLogin()">Cancel</button>
+        <button class="btn btn-gold" onclick="verifyAdminLogin()">Login</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SHOP_WHATSAPP = '919974347351'; // <-- YAHAN APNA WHATSAPP NUMBER DAALEIN (91 + 10 digits)
+    const socket = io();
+    let isAdmin = false;
+    let tradeType = 'BUY';
+    let appState = { config: {}, live: {}, orders: [] };
+
+    function formatINR(n) { return '₹' + Math.round(n || 0).toLocaleString('en-IN'); }
+
+    function getRates(metal) {
+      const g24 = appState.live.gold24 || 0;
+      const gSpread = appState.config.goldSpread || 350;
+      if (metal === '24K') return { sell: g24 - gSpread / 2, buy: g24 + gSpread / 2, unit: '10g' };
+      if (metal === '22K') { const g22 = g24 * 0.916; return { sell: g22 - gSpread / 2, buy: g22 + gSpread / 2, unit: '10g' }; }
+      if (metal === '18K') { const g18 = g24 * 0.750; return { sell: g18 - gSpread / 2, buy: g18 + gSpread / 2, unit: '10g' }; }
+      const sil = appState.live.silver || 0;
+      const sSpread = appState.config.silverSpread || 800;
+      return { sell: sil - sSpread / 2, buy: sil + sSpread / 2, unit: 'Kg' };
+    }
+
+    socket.on('initData', (data) => { appState = data; syncAdminInputs(); renderAll(); });
+    socket.on('marketTick', ({ live, config }) => { appState.live = live; appState.config = config; renderRates(); updateSummary(); });
+    socket.on('marketUpdate', (data) => { appState = data; syncAdminInputs(); renderAll(); });
+    socket.on('orderAdded', (order) => { appState.orders.unshift(order); renderOrders(); });
+    socket.on('orderStatusChanged', ({ orderId, status }) => {
+      const ord = appState.orders.find(o => o.id === orderId);
+      if (ord) ord.status = status;
+      renderOrders();
+    });
+
+    function renderAll() {
+      document.getElementById('tickerNotice').textContent = appState.config.tickerNotice || '';
+      renderRates(); updateSummary(); renderOrders();
+    }
+
+    function renderRates() {
+      const l = appState.live;
+      if (!l.gold24) return;
+      const gUp = l.gold24 >= l.goldOpen;
+      const gPct = (((l.gold24 - l.goldOpen) / l.goldOpen) * 100).toFixed(2);
+      [{ key: '24K', id: '24k', f: 1 }, { key: '22K', id: '22k', f: 0.916 }, { key: '18K', id: '18k', f: 0.750 }].forEach(m => {
+        const r = getRates(m.key);
+        const sEl = document.getElementById(`sell-${m.id}`);
+        const bEl = document.getElementById(`buy-${m.id}`);
+        sEl.textContent = formatINR(r.sell); bEl.textContent = formatINR(r.buy);
+        sEl.className = 'price-val ' + (gUp ? 'up' : 'down'); bEl.className = 'price-val ' + (gUp ? 'up' : 'down');
+        document.getElementById(`hl-${m.id}`).textContent = `H: ${formatINR(l.goldHigh * m.f)} | L: ${formatINR(l.goldLow * m.f)}`;
+        const cEl = document.getElementById(`chg-${m.id}`);
+        cEl.textContent = `${gUp ? '+' : ''}${gPct}%`; cEl.className = gUp ? 'up' : 'down';
+      });
+      const sr = getRates('SILVER');
+      const sUp = l.silver >= l.silverOpen;
+      const sPct = (((l.silver - l.silverOpen) / l.silverOpen) * 100).toFixed(2);
+      document.getElementById('sell-silver').textContent = formatINR(sr.sell);
+      document.getElementById('buy-silver').textContent = formatINR(sr.buy);
+      document.getElementById('sell-silver').className = 'price-val ' + (sUp ? 'up' : 'down');
+      document.getElementById('buy-silver').className = 'price-val ' + (sUp ? 'up' : 'down');
+      document.getElementById('hl-silver').textContent = `10g: ${formatINR(sr.buy / 100)}`;
+      const scEl = document.getElementById('chg-silver');
+      scEl.textContent = `${sUp ? '+' : ''}${sPct}%`; scEl.className = sUp ? 'up' : 'down';
+    }
+
+    function setTradeType(type) {
+      tradeType = type;
+      document.getElementById('tabBuy').classList.toggle('active', type === 'BUY');
+      document.getElementById('tabSell').classList.toggle('active', type === 'SELL');
+      const btn = document.getElementById('submitTradeBtn');
+      btn.textContent = type === 'BUY' ? 'SEND BUY REQUEST TO DEALER' : 'SEND SELL REQUEST TO DEALER';
+      btn.className = 'btn ' + (type === 'BUY' ? 'btn-green' : 'btn-red');
+      updateSummary();
+    }
+
+    function updateSummary() {
+      const metal = document.getElementById('tradeMetal').value;
+      const grams = parseFloat(document.getElementById('tradeGrams').value) || 0;
+      const r = getRates(metal);
+      const rate = tradeType === 'BUY' ? r.buy : r.sell;
+      const base = metal === 'SILVER' ? (rate / 1000) * grams : (rate / 10) * grams;
+      const gst = base * 0.03;
+      document.getElementById('sumRate').textContent = `${formatINR(rate)} / ${r.unit}`;
+      document.getElementById('sumGst').textContent = formatINR(gst);
+      document.getElementById('sumTotal').textContent = formatINR(base + gst);
+    }
+
+    function submitOrder() {
+      const metal = document.getElementById('tradeMetal').value;
+      const grams = parseFloat(document.getElementById('tradeGrams').value);
+      const customer = document.getElementById('custName').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      if (!customer || !phone || !grams || grams <= 0) { alert('Kripya apna Naam, Mobile Number aur sahi Weight daalein.'); return; }
+      const r = getRates(metal);
+      const rate = tradeType === 'BUY' ? r.buy : r.sell;
+      const base = metal === 'SILVER' ? (rate / 1000) * grams : (rate / 10) * grams;
+      const total = Math.round(base * 1.03);
+      const metalLabel = metal === 'SILVER' ? 'Silver 999' : `Gold ${metal}`;
+      socket.emit('placeOrder', { customer, phone, type: tradeType, metal: metalLabel, grams, rate: formatINR(rate) + '/' + r.unit, total });
+      const msg = `Namaste Jay Ambe Jewellers!%0AMera ${tradeType} Order:%0ACustomer: ${customer} (${phone})%0AMetal: ${metalLabel} (${grams}g)%0ATotal: ${formatINR(total)}`;
+      if (confirm('Order Book ho gaya! Kya aap WhatsApp par confirmation bhejna chahte hain?')) {
+        window.open(`https://wa.me/${SHOP_WHATSAPP}?text=${msg}`, '_blank');
+      }
+    }
+
+    function replyCustomerWhatsApp(phone, id, status, metal, grams, total) {
+      const cleanPhone = phone.replace(/\D/g, '');
+      const fullPhone = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
+      const msg = `*JAY AMBE JEWELLERS*%0AOrder ID: *${id}*%0AStatus: *${status}*%0AMetal: ${metal} (${grams}g)%0ATotal: ${formatINR(total)}%0AThank you!`;
+      window.open(`https://wa.me/${fullPhone}?text=${msg}`, '_blank');
+    }
+
+    function renderOrders() {
+      const tbody = document.getElementById('ordersBody');
+      document.getElementById('actionCol').style.display = isAdmin ? 'table-cell' : 'none';
+      if (!appState.orders.length) { tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">No orders yet.</td></tr>'; return; }
+      tbody.innerHTML = appState.orders.map(o => `
+        <tr>
+          <td><strong>${o.id}</strong><br><small style="color:var(--text-muted)">${o.time}</small></td>
+          <td>${o.customer}<br><small style="color:var(--text-muted)">${o.phone}</small></td>
+          <td><strong>${o.type}</strong> ${o.metal}<br><small>${o.grams}g @ ${o.rate}</small></td>
+          <td><strong>${formatINR(o.total)}</strong></td>
+          <td><span class="status-badge st-${o.status}">${o.status}</span></td>
+          ${isAdmin ? `
+            <td style="white-space:nowrap;">
+              ${o.status === 'PENDING' ? `
+                <button class="btn btn-green" style="padding:4px 8px; font-size:11px;" onclick="setStatus('${o.id}', 'APPROVED')">✔</button>
+                <button class="btn btn-red" style="padding:4px 8px; font-size:11px;" onclick="setStatus('${o.id}', 'REJECTED')">✖</button>
+              ` : ''}
+              <button class="btn btn-outline" style="padding:4px 8px; font-size:11px; border-color:#25D366; color:#25D366;" onclick="replyCustomerWhatsApp('${o.phone}', '${o.id}', '${o.status}', '${o.metal}', ${o.grams}, ${o.total})">💬</button>
+            </td>
+          ` : ''}
+        </tr>
+      `).join('');
+    }
+
+    function setStatus(orderId, status) { socket.emit('updateOrderStatus', { orderId, status }); }
+    function openAdminLogin() { document.getElementById('adminModal').style.display = 'flex'; }
+    function closeAdminLogin() { document.getElementById('adminModal').style.display = 'none'; }
+
+    function verifyAdminLogin() {
+      const pin = document.getElementById('adminPinInput').value;
+      socket.emit('adminLogin', pin, (res) => {
+        if (res.success) {
+          isAdmin = true; closeAdminLogin();
+          document.getElementById('adminPanel').style.display = 'block';
+          document.getElementById('adminAuthBtn').style.display = 'none';
+          document.getElementById('roleLabel').textContent = '👑 Admin Mode';
+          syncAdminInputs(); renderOrders();
+        } else { alert(res.message); }
+      });
+    }
+
+    function logoutAdmin() {
+      isAdmin = false;
+      document.getElementById('adminPanel').style.display = 'none';
+      document.getElementById('adminAuthBtn').style.display = 'inline-block';
+      document.getElementById('roleLabel').textContent = 'Customer Mode';
+      renderOrders();
+    }
+
+    function syncAdminInputs() {
+      if (!appState.config.baseGold24) return;
+      document.getElementById('admGold24').value = appState.config.baseGold24;
+      document.getElementById('admSilver').value = appState.config.baseSilver;
+      document.getElementById('admGoldSpread').value = appState.config.goldSpread;
+      document.getElementById('admSilverSpread').value = appState.config.silverSpread;
+      document.getElementById('admNotice').value = appState.config.tickerNotice;
+      document.getElementById('admAutoTick').checked = appState.config.autoTick;
+    }
+
+    function broadcastAdminUpdate() {
+      socket.emit('updateConfig', {
+        baseGold24: parseFloat(document.getElementById('admGold24').value) || 88500,
+        baseSilver: parseFloat(document.getElementById('admSilver').value) || 98500,
+        goldSpread: parseFloat(document.getElementById('admGoldSpread').value) || 350,
+        silverSpread: parseFloat(document.getElementById('admSilverSpread').value) || 800,
+        tickerNotice: document.getElementById('admNotice').value,
+        autoTick: document.getElementById('admAutoTick').checked
+      });
+      alert('Rates aur Settings sabhi screens par live update ho gayi hain!');
+    }
+
+    function toggleTvMode() {
+      document.body.classList.toggle('tv-mode');
+      if (document.body.classList.contains('tv-mode') && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    setInterval(() => {
+      document.getElementById('clockText').textContent = new Date().toLocaleDateString('en-IN') + ' | ' + new Date().toLocaleTimeString('en-IN');
+    }, 1000);
+  </script>
+</body>
+</html>
