@@ -3,7 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Jay Ambe Jewellers — Live Multi-User Trading Platform</title>
+  <title>Jay Ambe Jewellers — Live Gold &amp; Silver Trading</title>
+
+  <!-- Android & iOS App (PWA) Tags -->
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#f5b942" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Jay Ambe" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
+
   <script src="/socket.io/socket.io.js"></script>
   <style>
     :root {
@@ -35,8 +44,8 @@
     }
     .brand h1 { font-size: 20px; color: var(--gold-light); letter-spacing: 1px; }
     .brand p { font-size: 12px; color: var(--text-muted); }
-    .nav-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    .btn { padding: 8px 14px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.2s; }
+    .nav-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn { padding: 8px 13px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 13px; transition: 0.2s; }
     .btn-gold { background: linear-gradient(135deg, var(--gold), #d97706); color: #000; }
     .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text-main); }
     .btn-outline:hover { border-color: var(--gold); color: var(--gold); }
@@ -52,8 +61,12 @@
     .ticker-text { display: inline-block; padding-left: 100%; animation: scrollText 24s linear infinite; }
     @keyframes scrollText { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
     .container { max-width: 1380px; margin: 18px auto; padding: 0 18px 40px; }
-    .rates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-bottom: 20px; }
-    .rate-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+
+    /* Rate Cards */
+    .rates-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .rate-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; cursor: pointer; transition: 0.2s; }
+    .rate-card:hover, .rate-card.active { border-color: var(--gold); box-shadow: 0 4px 18px rgba(245, 185, 66, 0.14); }
+    .silver-card.active, .silver-card:hover { border-color: var(--silver); }
     .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
     .metal-title { font-size: 17px; font-weight: 700; color: var(--gold-light); }
     .silver-card .metal-title { color: #e2e8f0; }
@@ -66,11 +79,23 @@
     .up { color: var(--green); }
     .down { color: var(--red); }
     .card-footer { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px; }
-    .workspace { display: grid; grid-template-columns: 1fr 1.3fr; gap: 20px; margin-bottom: 20px; }
-    @media (max-width: 960px) { .workspace { grid-template-columns: 1fr; } }
+
+    /* Grids */
+    .workspace { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; margin-bottom: 20px; }
+    .coins-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 960px) { .workspace, .coins-grid { grid-template-columns: 1fr; } }
+
     .panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-    .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 16px; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; flex-wrap: wrap; gap: 8px; }
     .panel-title { font-size: 16px; font-weight: 700; color: var(--gold-light); }
+
+    /* Chart */
+    canvas { width: 100%; height: 270px; display: block; }
+    .chart-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ctab { padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); background: #090d16; color: var(--text-muted); font-size: 11px; font-weight: 700; cursor: pointer; }
+    .ctab.active { border-color: var(--gold); color: var(--gold); background: rgba(245,185,66,0.12); }
+
+    /* Form & Tables */
     .trade-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
     .tab-btn { padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: #0b101b; color: var(--text-muted); font-weight: 700; cursor: pointer; }
     .tab-btn.buy.active { background: rgba(16,185,129,0.2); border-color: var(--green); color: var(--green); }
@@ -89,19 +114,20 @@
     .st-PENDING { background: rgba(245, 185, 66, 0.2); color: var(--gold); }
     .st-APPROVED { background: rgba(16, 185, 129, 0.2); color: var(--green); }
     .st-REJECTED { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+
+    /* TV Mode */
     body.tv-mode header .nav-actions, body.tv-mode .workspace, body.tv-mode .orders-section, body.tv-mode #adminPanel { display: none !important; }
     body.tv-mode .tv-exit-btn { display: inline-block !important; }
-    body.tv-mode .rates-grid { grid-template-columns: repeat(2, 1fr); gap: 24px; margin-top: 20px; }
-    body.tv-mode .rate-card { padding: 32px; border-width: 2px; }
-    body.tv-mode .metal-title { font-size: 28px; }
-    body.tv-mode .price-val { font-size: 46px; }
-    body.tv-mode .price-label { font-size: 15px; }
-    body.tv-mode .card-footer { font-size: 17px; padding-top: 14px; }
+    body.tv-mode .rates-grid { grid-template-columns: repeat(2, 1fr); gap: 22px; margin-top: 16px; }
+    body.tv-mode .rate-card { padding: 28px; border-width: 2px; }
+    body.tv-mode .metal-title { font-size: 26px; }
+    body.tv-mode .price-val { font-size: 42px; }
     .tv-exit-btn { display: none; }
+
     #adminPanel { display: none; margin-bottom: 20px; border: 1px solid var(--gold); }
     .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
     .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 999; align-items: center; justify-content: center; padding: 16px; }
-    .modal { background: var(--bg-card); border: 1px solid var(--gold); border-radius: 14px; max-width: 400px; width: 100%; padding: 22px; }
+    .modal { background: var(--bg-card); border: 1px solid var(--gold); border-radius: 14px; max-width: 420px; width: 100%; padding: 22px; }
   </style>
 </head>
 <body>
@@ -116,17 +142,19 @@
     </div>
     <div class="nav-actions">
       <div class="live-pill"><span class="dot"></span> LIVE SYNC</div>
-      <button class="btn btn-outline" onclick="toggleTvMode()">📺 TV Display Mode</button>
+      <button class="btn btn-outline" onclick="openAppInstall()">📲 Install App</button>
+      <button class="btn btn-outline" onclick="toggleTvMode()">📺 TV Mode</button>
       <button class="btn btn-gold" id="adminAuthBtn" onclick="openAdminLogin()">🔐 Admin Login</button>
     </div>
     <button class="btn btn-outline tv-exit-btn" onclick="toggleTvMode()">✖ Exit TV Mode</button>
   </header>
 
   <div class="ticker-bar">
-    <div class="ticker-text" id="tickerNotice">Welcome to JAY AMBE JEWELLERS — Live Bullion Rates</div>
+    <div class="ticker-text" id="tickerNotice">Welcome to JAY AMBE JEWELLERS — Live Bullion &amp; Coin Rates</div>
   </div>
 
   <div class="container">
+    <!-- Admin Dashboard -->
     <div class="panel" id="adminPanel">
       <div class="panel-header">
         <div class="panel-title">👑 Owner Admin Dashboard — Live Broadcast Control</div>
@@ -145,8 +173,9 @@
       </div>
     </div>
 
+    <!-- Live Rate Cards -->
     <div class="rates-grid">
-      <div class="rate-card">
+      <div class="rate-card active" id="card-24k" onclick="selectMetal('24K')">
         <div class="card-top"><div class="metal-title">GOLD 24K (10g)</div><span class="purity-tag">999.0 PURE</span></div>
         <div class="bid-ask">
           <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-24k">₹0</div></div>
@@ -155,7 +184,7 @@
         <div class="card-footer"><span id="hl-24k">H: ₹0 | L: ₹0</span><span id="chg-24k">+0.00%</span></div>
       </div>
 
-      <div class="rate-card">
+      <div class="rate-card" id="card-22k" onclick="selectMetal('22K')">
         <div class="card-top"><div class="metal-title">GOLD 22K (10g)</div><span class="purity-tag">916 HALLMARK</span></div>
         <div class="bid-ask">
           <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-22k">₹0</div></div>
@@ -164,7 +193,7 @@
         <div class="card-footer"><span id="hl-22k">H: ₹0 | L: ₹0</span><span id="chg-22k">+0.00%</span></div>
       </div>
 
-      <div class="rate-card">
+      <div class="rate-card" id="card-18k" onclick="selectMetal('18K')">
         <div class="card-top"><div class="metal-title">GOLD 18K (10g)</div><span class="purity-tag">750 FINE</span></div>
         <div class="bid-ask">
           <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-18k">₹0</div></div>
@@ -173,7 +202,7 @@
         <div class="card-footer"><span id="hl-18k">H: ₹0 | L: ₹0</span><span id="chg-18k">+0.00%</span></div>
       </div>
 
-      <div class="rate-card silver-card">
+      <div class="rate-card silver-card" id="card-silver" onclick="selectMetal('SILVER')">
         <div class="card-top"><div class="metal-title">SILVER (1 Kg)</div><span class="purity-tag">999 FINE</span></div>
         <div class="bid-ask">
           <div class="price-box"><div class="price-label">SELL</div><div class="price-val" id="sell-silver">₹0</div></div>
@@ -183,8 +212,26 @@
       </div>
     </div>
 
+    <!-- Live Chart + Booking -->
     <div class="workspace">
       <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title" id="chartTitle">📈 LIVE CHART — GOLD 24K</div>
+          <div class="chart-tabs">
+            <button class="ctab active" id="ctab-24K" onclick="selectMetal('24K')">24K</button>
+            <button class="ctab" id="ctab-22K" onclick="selectMetal('22K')">22K</button>
+            <button class="ctab" id="ctab-18K" onclick="selectMetal('18K')">18K</button>
+            <button class="ctab" id="ctab-SILVER" onclick="selectMetal('SILVER')">SILVER</button>
+          </div>
+        </div>
+        <canvas id="priceChart"></canvas>
+        <div style="margin-top:10px; display:flex; justify-content:space-between; font-size:12px; color:var(--text-muted);">
+          <span>Real-Time Spot Trend</span>
+          <strong style="color:var(--gold-light);" id="chartLivePrice">₹0</strong>
+        </div>
+      </div>
+
+      <div class="panel" id="bookingPanel">
         <div class="panel-header"><div class="panel-title">Customer Trade Booking</div></div>
         <div class="trade-tabs">
           <button class="tab-btn buy active" id="tabBuy" onclick="setTradeType('BUY')">BUY (खरीदें)</button>
@@ -192,7 +239,7 @@
         </div>
         <div class="form-group">
           <label>Metal / Purity</label>
-          <select class="form-control" id="tradeMetal" onchange="updateSummary()">
+          <select class="form-control" id="tradeMetal" onchange="selectMetal(this.value)">
             <option value="24K">Gold 24K (999) - per 10g</option>
             <option value="22K">Gold 22K (916) - per 10g</option>
             <option value="18K">Gold 18K (750) - per 10g</option>
@@ -211,28 +258,57 @@
         </div>
         <button class="btn btn-green" id="submitTradeBtn" style="width:100%; padding:12px; font-size:15px;" onclick="submitOrder()">SEND BUY REQUEST TO DEALER</button>
       </div>
+    </div>
 
-      <div class="panel orders-section">
+    <!-- Live Gold & Silver Coin Rates -->
+    <div class="coins-grid">
+      <div class="panel">
         <div class="panel-header">
-          <div class="panel-title">Live Order Book (Real-Time)</div>
-          <span style="font-size:12px; color:var(--text-muted);" id="roleLabel">Customer Mode</span>
+          <div class="panel-title">🪙 24K Pure Gold Coin Rates (999)</div>
+          <span style="font-size:11px; color:var(--text-muted);">Excl. 3% GST</span>
         </div>
         <div class="table-wrap">
           <table>
-            <thead>
-              <tr><th>ID</th><th>Customer</th><th>Order</th><th>Total</th><th>Status</th><th id="actionCol" style="display:none;">Action</th></tr>
-            </thead>
-            <tbody id="ordersBody"></tbody>
+            <thead><tr><th>Gold Coin</th><th>Live Price</th><th>Action</th></tr></thead>
+            <tbody id="goldCoinsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title" style="color:#e2e8f0;">🪙 999 Fine Silver Coin Rates</div>
+          <span style="font-size:11px; color:var(--text-muted);">Excl. 3% GST</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Silver Coin</th><th>Live Price</th><th>Action</th></tr></thead>
+            <tbody id="silverCoinsBody"></tbody>
           </table>
         </div>
       </div>
     </div>
+
+    <!-- Live Order Book -->
+    <div class="panel orders-section">
+      <div class="panel-header">
+        <div class="panel-title">Live Order Book (Real-Time)</div>
+        <span style="font-size:12px; color:var(--text-muted);" id="roleLabel">Customer Mode</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Customer</th><th>Order</th><th>Total</th><th>Status</th><th id="actionCol" style="display:none;">Action</th></tr></thead>
+          <tbody id="ordersBody"></tbody>
+        </table>
+      </div>
+    </div>
   </div>
 
+  <!-- Admin Login Modal -->
   <div class="modal-overlay" id="adminModal">
     <div class="modal">
       <h2 style="color:var(--gold-light); margin-bottom:12px;">Admin Login</h2>
-      <div class="form-group"><label>Enter Admin PIN (Default: 1234)</label><input type="password" class="form-control" id="adminPinInput" placeholder="****" /></div>
+      <div class="form-group"><label>Enter Admin PIN</label><input type="password" class="form-control" id="adminPinInput" placeholder="****" /></div>
       <div style="display:flex; gap:10px; justify-content:flex-end;">
         <button class="btn btn-outline" onclick="closeAdminLogin()">Cancel</button>
         <button class="btn btn-gold" onclick="verifyAdminLogin()">Login</button>
@@ -240,12 +316,67 @@
     </div>
   </div>
 
+  <!-- Android & iOS Install Modal -->
+  <div class="modal-overlay" id="installModal">
+    <div class="modal">
+      <h2 style="color:var(--gold-light); margin-bottom:10px;">📲 Install Jay Ambe App</h2>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:14px;">
+        Apne phone par bina Play Store ke seedha App install karein:
+      </p>
+      <div style="background:#090d16; padding:12px; border-radius:10px; border:1px solid var(--border); margin-bottom:12px;">
+        <strong style="color:var(--green);">🤖 Android (Chrome):</strong>
+        <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">
+          Chrome ke upar right side <strong>3 dots (⋮)</strong> par click karein -> <strong>Install app</strong> (ya <strong>Add to Home screen</strong>) dabayein.
+        </p>
+        <button class="btn btn-gold" id="nativeInstallBtn" style="margin-top:8px; width:100%; display:none;" onclick="triggerNativeInstall()">⚡ 1-Click Android App Install</button>
+      </div>
+      <div style="background:#090d16; padding:12px; border-radius:10px; border:1px solid var(--border); margin-bottom:14px;">
+        <strong style="color:#e2e8f0;">🍎 iPhone / iPad (iOS Safari):</strong>
+        <p style="font-size:12px; color:var(--text-muted); margin-top:4px;">
+          Safari me neeche <strong>Share icon (⬆️)</strong> par click karein -> thoda neeche scroll karke <strong>Add to Home Screen</strong> par tap karein.
+        </p>
+      </div>
+      <div style="text-align:right;">
+        <button class="btn btn-outline" onclick="closeAppInstall()">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script>
-    const SHOP_WHATSAPP = '919974347351'; // <-- YAHAN APNA WHATSAPP NUMBER DAALEIN (91 + 10 digits)
+    const SHOP_WHATSAPP = '919974347351'; // <-- YAHAN APNA WHATSAPP NUMBER DAALEIN
     const socket = io();
     let isAdmin = false;
     let tradeType = 'BUY';
+    let selectedMetal = '24K';
+    let deferredPrompt = null;
     let appState = { config: {}, live: {}, orders: [] };
+    let chartHistory = { '24K': [], '22K': [], '18K': [], 'SILVER': [] };
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('nativeInstallBtn').style.display = 'block';
+    });
+
+    function openAppInstall() {
+      if (deferredPrompt) {
+        triggerNativeInstall();
+      } else {
+        document.getElementById('installModal').style.display = 'flex';
+      }
+    }
+    function closeAppInstall() { document.getElementById('installModal').style.display = 'none'; }
+    async function triggerNativeInstall() {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      closeAppInstall();
+    }
 
     function formatINR(n) { return '₹' + Math.round(n || 0).toLocaleString('en-IN'); }
 
@@ -260,9 +391,31 @@
       return { sell: sil - sSpread / 2, buy: sil + sSpread / 2, unit: 'Kg' };
     }
 
-    socket.on('initData', (data) => { appState = data; syncAdminInputs(); renderAll(); });
-    socket.on('marketTick', ({ live, config }) => { appState.live = live; appState.config = config; renderRates(); updateSummary(); });
-    socket.on('marketUpdate', (data) => { appState = data; syncAdminInputs(); renderAll(); });
+    function pushChartPoint() {
+      const g24 = appState.live.gold24;
+      const sil = appState.live.silver;
+      if (!g24) return;
+      if (!chartHistory['24K'].length) {
+        for (let i = 0; i < 20; i++) {
+          const jitter = (Math.random() - 0.5) * 40;
+          chartHistory['24K'].push(Math.round(g24 + jitter));
+          chartHistory['22K'].push(Math.round((g24 + jitter) * 0.916));
+          chartHistory['18K'].push(Math.round((g24 + jitter) * 0.750));
+          chartHistory['SILVER'].push(Math.round(sil + jitter * 2));
+        }
+      }
+      chartHistory['24K'].push(Math.round(g24));
+      chartHistory['22K'].push(Math.round(g24 * 0.916));
+      chartHistory['18K'].push(Math.round(g24 * 0.750));
+      chartHistory['SILVER'].push(Math.round(sil));
+      ['24K', '22K', '18K', 'SILVER'].forEach(k => {
+        if (chartHistory[k].length > 40) chartHistory[k].shift();
+      });
+    }
+
+    socket.on('initData', (data) => { appState = data; syncAdminInputs(); pushChartPoint(); renderAll(); });
+    socket.on('marketTick', ({ live, config }) => { appState.live = live; appState.config = config; pushChartPoint(); renderRates(); renderCoins(); drawChart(); updateSummary(); });
+    socket.on('marketUpdate', (data) => { appState = data; syncAdminInputs(); pushChartPoint(); renderAll(); });
     socket.on('orderAdded', (order) => { appState.orders.unshift(order); renderOrders(); });
     socket.on('orderStatusChanged', ({ orderId, status }) => {
       const ord = appState.orders.find(o => o.id === orderId);
@@ -272,7 +425,7 @@
 
     function renderAll() {
       document.getElementById('tickerNotice').textContent = appState.config.tickerNotice || '';
-      renderRates(); updateSummary(); renderOrders();
+      renderRates(); renderCoins(); drawChart(); updateSummary(); renderOrders();
     }
 
     function renderRates() {
@@ -300,6 +453,110 @@
       document.getElementById('hl-silver').textContent = `10g: ${formatINR(sr.buy / 100)}`;
       const scEl = document.getElementById('chg-silver');
       scEl.textContent = `${sUp ? '+' : ''}${sPct}%`; scEl.className = sUp ? 'up' : 'down';
+    }
+
+    function renderCoins() {
+      const gBuy10g = getRates('24K').buy;
+      const sBuyKg = getRates('SILVER').buy;
+      const goldWeights = [1, 2, 5, 10, 20, 50];
+      const silverWeights = [10, 20, 50, 100, 500, 1000];
+
+      document.getElementById('goldCoinsBody').innerHTML = goldWeights.map(w => {
+        const price = Math.round((gBuy10g / 10) * w + w * 150); // + Rs.150/g coin minting
+        return `<tr>
+          <td><strong>${w} Gram</strong> Gold Coin</td>
+          <td style="color:var(--gold-light); font-weight:700;">${formatINR(price)}</td>
+          <td><button class="btn btn-gold" style="padding:4px 10px; font-size:11px;" onclick="bookCoin('24K', ${w})">Book</button></td>
+        </tr>`;
+      }).join('');
+
+      document.getElementById('silverCoinsBody').innerHTML = silverWeights.map(w => {
+        const label = w === 1000 ? '1 Kg' : `${w} Gram`;
+        const price = Math.round((sBuyKg / 1000) * w + w * 4); // + Rs.4/g coin minting
+        return `<tr>
+          <td><strong>${label}</strong> Silver Coin</td>
+          <td style="color:#e2e8f0; font-weight:700;">${formatINR(price)}</td>
+          <td><button class="btn btn-outline" style="padding:4px 10px; font-size:11px;" onclick="bookCoin('SILVER', ${w})">Book</button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function bookCoin(metal, grams) {
+      setTradeType('BUY');
+      selectMetal(metal);
+      document.getElementById('tradeGrams').value = grams;
+      updateSummary();
+      document.getElementById('bookingPanel').scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('custName').focus();
+    }
+
+    function selectMetal(metal) {
+      selectedMetal = metal;
+      document.querySelectorAll('.rate-card').forEach(c => c.classList.remove('active'));
+      const map = { '24K': 'card-24k', '22K': 'card-22k', '18K': 'card-18k', 'SILVER': 'card-silver' };
+      document.getElementById(map[metal]).classList.add('active');
+      document.querySelectorAll('.ctab').forEach(b => b.classList.remove('active'));
+      document.getElementById(`ctab-${metal}`).classList.add('active');
+      document.getElementById('tradeMetal').value = metal;
+      drawChart();
+      updateSummary();
+    }
+
+    function drawChart() {
+      const canvas = document.getElementById('priceChart');
+      const ctx = canvas.getContext('2d');
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width) return;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      ctx.scale(dpr, dpr);
+
+      const w = rect.width, h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+      const data = chartHistory[selectedMetal];
+      if (!data.length) return;
+
+      const min = Math.min(...data) - 25;
+      const max = Math.max(...data) + 25;
+      const range = max - min || 1;
+      const padL = 10, padR = 65, padT = 18, padB = 22;
+      const plotW = w - padL - padR, plotH = h - padT - padB;
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.lineWidth = 1;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '11px Segoe UI';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (plotH / 4) * i;
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.fillText('₹' + Math.round(max - (range / 4) * i).toLocaleString('en-IN'), w - padR + 6, y + 4);
+      }
+
+      const isSilver = selectedMetal === 'SILVER';
+      const grad = ctx.createLinearGradient(0, padT, 0, h - padB);
+      grad.addColorStop(0, isSilver ? 'rgba(226,232,240,0.28)' : 'rgba(245,185,66,0.28)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+
+      ctx.beginPath();
+      data.forEach((val, idx) => {
+        const x = padL + (idx / Math.max(1, data.length - 1)) * plotW;
+        const y = padT + ((max - val) / range) * plotH;
+        if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = isSilver ? '#e2e8f0' : '#f5b942';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.lineTo(padL + plotW, padT + plotH);
+      ctx.lineTo(padL, padT + plotH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      const names = { '24K': 'GOLD 24K (10g)', '22K': 'GOLD 22K (10g)', '18K': 'GOLD 18K (10g)', 'SILVER': 'SILVER (1 Kg)' };
+      document.getElementById('chartTitle').textContent = `📈 LIVE CHART — ${names[selectedMetal]}`;
+      document.getElementById('chartLivePrice').textContent = formatINR(data[data.length - 1]);
     }
 
     function setTradeType(type) {
@@ -432,6 +689,7 @@
     setInterval(() => {
       document.getElementById('clockText').textContent = new Date().toLocaleDateString('en-IN') + ' | ' + new Date().toLocaleTimeString('en-IN');
     }, 1000);
+    window.addEventListener('resize', drawChart);
   </script>
 </body>
 </html>
