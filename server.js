@@ -20,7 +20,7 @@ const OWNER_WHATSAPP = process.env.OWNER_WHATSAPP || '';
 const CALLMEBOT_API_KEY = process.env.CALLMEBOT_API_KEY || '';
 const INDIA_DUTY_FACTOR = 1.06;
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), { dotfiles: 'allow' }));
 app.use(express.json());
 
 const configSchema = new mongoose.Schema({
