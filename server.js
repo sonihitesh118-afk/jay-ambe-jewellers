@@ -4,6 +4,7 @@ const { Server } = require('socket.io');
 const mongoose = require('mongoose');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
 
 const app = express();
 const server = http.createServer(app);
@@ -303,9 +304,7 @@ io.on('connection', (socket) => {
   });
 });
 
-// PWA PNG Icon Generator (192x192 & 512x512), Manifest & Service Worker
-const zlib = require('zlib');
-
+// PNG Icon Generator (192x192 & 512x512)
 function crc32(buf) {
   let c = 0xffffffff;
   for (let i = 0; i < buf.length; i++) {
@@ -403,4 +402,8 @@ app.get('/sw.js', (req, res) => {
       e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     });
   `);
+});
+
+server.listen(PORT, () => {
+  console.log(`Jay Ambe Jewellers Server running at http://localhost:${PORT}`);
 });
