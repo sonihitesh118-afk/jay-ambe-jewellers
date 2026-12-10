@@ -303,20 +303,94 @@ io.on('connection', (socket) => {
   });
 });
 
-// PWA App Icon, Manifest & Service Worker
+// PWA PNG Icon Generator (192x192 & 512x512), Manifest & Service Worker
+const zlib = require('zlib');
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) {
+    c ^= buf[i];
+    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (c & 1 ? 0xedb88320 : 0);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const typeBuf = Buffer.from(type, 'ascii');
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+function generateAppIconPng(size) {
+  const rowBytes = 1 + size * 4;
+  const raw = Buffer.alloc(rowBytes * size);
+  const cx = size / 2, cy = size / 2;
+  const outerR = size * 0.42, innerR = size * 0.36;
+  const J = ['00111','00010','00010','00010','10010','10010','01100'];
+  const A = ['01110','10001','10001','11111','10001','10001','10001'];
+
+  for (let y = 0; y < size; y++) {
+    const rowStart = y * rowBytes;
+    raw[rowStart] = 0;
+    for (let x = 0; x < size; x++) {
+      const idx = rowStart + 1 + x * 4;
+      const dx = x - cx, dy = y - cy;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      let r = 221, g = 75, b = 22, a = 255;
+      if (dist <= outerR && dist >= innerR) { r = 255; g = 224; b = 138; }
+      else if (dist < innerR) { r = 255; g = 255; b = 255; }
+
+      const s = size * 0.045;
+      const gy = Math.floor((y - (cy - s * 3.5)) / s);
+      if (gy >= 0 && gy < 7) {
+        const gxJ = Math.floor((x - (cx - s * 5.5)) / s);
+        const gxA = Math.floor((x - (cx + s * 0.5)) / s);
+        if ((gxJ >= 0 && gxJ < 5 && J[gy][gxJ] === '1') || (gxA >= 0 && gxA < 5 && A[gy][gxA] === '1')) {
+          r = 221; g = 75; b = 22;
+        }
+      }
+      raw[idx] = r; raw[idx + 1] = g; raw[idx + 2] = b; raw[idx + 3] = a;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
+  ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+const icon192 = generateAppIconPng(192);
+const icon512 = generateAppIconPng(512);
+
+app.get('/icon-192.png', (req, res) => res.type('image/png').send(icon192));
+app.get('/icon-512.png', (req, res) => res.type('image/png').send(icon512));
+
 app.get('/icon.svg', (req, res) => {
   res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#dd4b16"/><circle cx="256" cy="256" r="195" fill="#ffffff"/><text x="256" y="295" font-family="Georgia,serif" font-weight="900" font-size="180" text-anchor="middle" fill="#dd4b16">JA</text></svg>`);
 });
 
 app.get('/manifest.json', (req, res) => {
   res.json({
+    id: '/',
     name: 'Jay Ambe Jewellers - Live Bullion',
     short_name: 'Jay Ambe',
+    description: 'Live 24K, 22K, 18K Gold, Silver & Coin Rates with Instant Booking by Jay Ambe Jewellers.',
     start_url: '/',
     display: 'standalone',
+    orientation: 'portrait',
     background_color: '#ffffff',
     theme_color: '#dd4b16',
-    icons: [{ src: '/icon.svg', sizes: '192x192 512x512', type: 'image/svg+xml', purpose: 'any' }]
+    icons: [
+      { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+      { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }
+    ]
   });
 });
 
@@ -329,8 +403,4 @@ app.get('/sw.js', (req, res) => {
       e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     });
   `);
-});
-
-server.listen(PORT, () => {
-  console.log(`Jay Ambe Jewellers Server running at http://localhost:${PORT}`);
 });
