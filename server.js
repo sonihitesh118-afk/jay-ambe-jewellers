@@ -14,8 +14,11 @@ const ADMIN_PIN = process.env.ADMIN_PIN || '1234';
 const MONGO_URI = process.env.MONGO_URI || '';
 const DATA_FILE = path.join(__dirname, 'data.json');
 
+// Optional API Keys & Alerts
+const GOLD_API_KEY = process.env.GOLD_API_KEY || '';
 const OWNER_WHATSAPP = process.env.OWNER_WHATSAPP || '';
 const CALLMEBOT_API_KEY = process.env.CALLMEBOT_API_KEY || '';
+const INDIA_DUTY_FACTOR = 1.06; // 6% Indian Customs Duty & AIDC
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
@@ -26,6 +29,8 @@ const configSchema = new mongoose.Schema({
   baseSilver: Number,
   goldSpread: Number,
   silverSpread: Number,
+  goldOffset: { type: Number, default: 0 },
+  silverOffset: { type: Number, default: 0 },
   autoTick: Boolean,
   tickerNotice: String
 });
@@ -49,6 +54,8 @@ const ConfigModel = mongoose.model('Config', configSchema);
 const OrderModel = mongoose.model('Order', orderSchema);
 
 let dbConnected = false;
+let lastApiGold24 = 0;
+let lastApiSilver = 0;
 
 let store = {
   config: {
@@ -56,8 +63,10 @@ let store = {
     baseSilver: 98500,
     goldSpread: 350,
     silverSpread: 800,
+    goldOffset: 0,
+    silverOffset: 0,
     autoTick: true,
-    tickerNotice: 'Welcome to JAY AMBE JEWELLERS — 100% BIS Hallmark 916 Gold & 999 Fine Bullion | Instant Booking Open!'
+    tickerNotice: 'Welcome to JAY AMBE JEWELLERS — 100% BIS Hallmark 916 Gold & 999 Fine Bullion | Live Market Rates!'
   },
   live: {
     gold24: 88500,
@@ -72,6 +81,82 @@ let store = {
   orders: []
 };
 
+async function persistConfig() {
+  if (dbConnected) {
+    await ConfigModel.findOneAndUpdate({ key: 'main' }, store.config, { upsert: true });
+  } else {
+    fs.writeFile(DATA_FILE, JSON.stringify({ config: store.config, orders: store.orders }, null, 2), () => {});
+  }
+}
+
+// Fetch Live Global Gold/Silver + USD/INR Automatically
+async function fetchLiveMarketRates() {
+  try {
+    let xauUsd = 0;
+    let xagUsd = 0;
+    let usdInr = 86;
+
+    // 1. Live USD to INR
+    const fxRes = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(8000) });
+    if (fxRes.ok) {
+      const fxData = await fxRes.json();
+      if (fxData?.rates?.INR > 50) usdInr = fxData.rates.INR;
+    }
+
+    // 2. Live Gold & Silver Spot (GoldAPI if key provided, else free public feed)
+    if (GOLD_API_KEY) {
+      const headers = { 'x-access-token': GOLD_API_KEY, 'Content-Type': 'application/json' };
+      const [gRes, sRes] = await Promise.all([
+        fetch('https://www.goldapi.io/api/XAU/USD', { headers, signal: AbortSignal.timeout(8000) }),
+        fetch('https://www.goldapi.io/api/XAG/USD', { headers, signal: AbortSignal.timeout(8000) })
+      ]);
+      const gData = await gRes.json();
+      const sData = await sRes.json();
+      if (gData?.price > 500) xauUsd = gData.price;
+      if (sData?.price > 5) xagUsd = sData.price;
+    } else {
+      const [gRes, sRes] = await Promise.all([
+        fetch('https://api.gold-api.com/price/XAU', { signal: AbortSignal.timeout(8000) }),
+        fetch('https://api.gold-api.com/price/XAG', { signal: AbortSignal.timeout(8000) })
+      ]);
+      const gData = await gRes.json();
+      const sData = await sRes.json();
+      if (gData?.price > 500) xauUsd = gData.price;
+      if (sData?.price > 5) xagUsd = sData.price;
+    }
+
+    // 3. Convert Troy Ounce USD -> Indian 10g Gold & 1Kg Silver
+    let updated = false;
+    if (xauUsd > 500) {
+      lastApiGold24 = Math.round(((xauUsd / 31.1034768) * 10) * usdInr * INDIA_DUTY_FACTOR);
+      const finalGold = lastApiGold24 + (store.config.goldOffset || 0);
+      store.config.baseGold24 = finalGold;
+      store.live.gold24 = finalGold;
+      store.live.goldHigh = Math.max(store.live.goldHigh, finalGold);
+      store.live.goldLow = Math.min(store.live.goldLow, finalGold);
+      updated = true;
+    }
+
+    if (xagUsd > 5) {
+      lastApiSilver = Math.round(((xagUsd / 31.1034768) * 1000) * usdInr * INDIA_DUTY_FACTOR);
+      const finalSilver = lastApiSilver + (store.config.silverOffset || 0);
+      store.config.baseSilver = finalSilver;
+      store.live.silver = finalSilver;
+      store.live.silverHigh = Math.max(store.live.silverHigh, finalSilver);
+      store.live.silverLow = Math.min(store.live.silverLow, finalSilver);
+      updated = true;
+    }
+
+    if (updated) {
+      console.log(`Live Market Synced: Gold 24K = Rs.${store.live.gold24}, Silver = Rs.${store.live.silver}`);
+      await persistConfig();
+      io.emit('marketUpdate', store);
+    }
+  } catch (err) {
+    console.error('Live Market Fetch skipped:', err.message);
+  }
+}
+
 async function initDatabase() {
   if (MONGO_URI) {
     try {
@@ -85,6 +170,8 @@ async function initDatabase() {
           baseSilver: savedCfg.baseSilver,
           goldSpread: savedCfg.goldSpread,
           silverSpread: savedCfg.silverSpread,
+          goldOffset: savedCfg.goldOffset || 0,
+          silverOffset: savedCfg.silverOffset || 0,
           autoTick: savedCfg.autoTick,
           tickerNotice: savedCfg.tickerNotice
         };
@@ -113,16 +200,12 @@ async function initDatabase() {
   store.live.goldLow = store.config.baseGold24;
   store.live.silverHigh = store.config.baseSilver;
   store.live.silverLow = store.config.baseSilver;
+
+  // Fetch live rate immediately on start, then every 60 seconds
+  await fetchLiveMarketRates();
+  setInterval(fetchLiveMarketRates, 60000);
 }
 initDatabase();
-
-async function persistConfig() {
-  if (dbConnected) {
-    await ConfigModel.findOneAndUpdate({ key: 'main' }, store.config, { upsert: true });
-  } else {
-    fs.writeFile(DATA_FILE, JSON.stringify({ config: store.config, orders: store.orders }, null, 2), () => {});
-  }
-}
 
 async function sendOwnerWhatsAppAlert(order) {
   if (!OWNER_WHATSAPP || !CALLMEBOT_API_KEY) return;
@@ -133,12 +216,13 @@ async function sendOwnerWhatsAppAlert(order) {
   } catch (err) {}
 }
 
+// Smooth tick around live market rate
 setInterval(() => {
   if (store.config.autoTick) {
-    const gDelta = Math.round((Math.random() - 0.49) * 60);
-    const sDelta = Math.round((Math.random() - 0.49) * 130);
-    store.live.gold24 = Math.max(store.config.baseGold24 - 1200, Math.min(store.config.baseGold24 + 1200, store.live.gold24 + gDelta));
-    store.live.silver = Math.max(store.config.baseSilver - 2500, Math.min(store.config.baseSilver + 2500, store.live.silver + sDelta));
+    const gDelta = Math.round((Math.random() - 0.5) * 30);
+    const sDelta = Math.round((Math.random() - 0.5) * 70);
+    store.live.gold24 = Math.max(store.config.baseGold24 - 250, Math.min(store.config.baseGold24 + 250, store.live.gold24 + gDelta));
+    store.live.silver = Math.max(store.config.baseSilver - 500, Math.min(store.config.baseSilver + 500, store.live.silver + sDelta));
   } else {
     store.live.gold24 = store.config.baseGold24;
     store.live.silver = store.config.baseSilver;
@@ -150,7 +234,7 @@ setInterval(() => {
   store.live.silverLow = Math.min(store.live.silverLow, store.live.silver);
 
   io.emit('marketTick', { live: store.live, config: store.config });
-}, 2000);
+}, 2500);
 
 io.on('connection', (socket) => {
   socket.emit('initData', store);
@@ -160,6 +244,14 @@ io.on('connection', (socket) => {
   });
 
   socket.on('updateConfig', async (newConfig) => {
+    // Auto-calibrate local city difference relative to live API
+    if (lastApiGold24 > 0 && newConfig.baseGold24) {
+      newConfig.goldOffset = newConfig.baseGold24 - lastApiGold24;
+    }
+    if (lastApiSilver > 0 && newConfig.baseSilver) {
+      newConfig.silverOffset = newConfig.baseSilver - lastApiSilver;
+    }
+
     store.config = { ...store.config, ...newConfig };
     store.live.gold24 = store.config.baseGold24;
     store.live.silver = store.config.baseSilver;
