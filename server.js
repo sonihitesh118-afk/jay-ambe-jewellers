@@ -14,11 +14,10 @@ const ADMIN_PIN = process.env.ADMIN_PIN || '1234';
 const MONGO_URI = process.env.MONGO_URI || '';
 const DATA_FILE = path.join(__dirname, 'data.json');
 
-// Optional API Keys & Alerts
 const GOLD_API_KEY = process.env.GOLD_API_KEY || '';
 const OWNER_WHATSAPP = process.env.OWNER_WHATSAPP || '';
 const CALLMEBOT_API_KEY = process.env.CALLMEBOT_API_KEY || '';
-const INDIA_DUTY_FACTOR = 1.06; // 6% Indian Customs Duty & AIDC
+const INDIA_DUTY_FACTOR = 1.06;
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json());
@@ -32,7 +31,8 @@ const configSchema = new mongoose.Schema({
   goldOffset: { type: Number, default: 0 },
   silverOffset: { type: Number, default: 0 },
   autoTick: Boolean,
-  tickerNotice: String
+  tickerNotice: String,
+  cityName: { type: String, default: 'AHMEDABAD & RAJKOT' }
 });
 
 const orderSchema = new mongoose.Schema({
@@ -66,7 +66,8 @@ let store = {
     goldOffset: 0,
     silverOffset: 0,
     autoTick: true,
-    tickerNotice: 'Welcome to JAY AMBE JEWELLERS — 100% BIS Hallmark 916 Gold & 999 Fine Bullion | Live Market Rates!'
+    tickerNotice: 'Welcome to JAY AMBE JEWELLERS — 100% BIS Hallmark 916 Gold & 999 Pure Bullion | Live Rates Open!',
+    cityName: 'AHMEDABAD & RAJKOT'
   },
   live: {
     gold24: 88500,
@@ -76,7 +77,14 @@ let store = {
     goldHigh: 88500,
     goldLow: 88500,
     silverHigh: 98500,
-    silverLow: 98500
+    silverLow: 98500,
+    spot: {
+      goldUsd: 2910.00,
+      silverUsd: 32.50,
+      usdInr: 86.50,
+      goldUp: true,
+      silverUp: true
+    }
   },
   orders: []
 };
@@ -89,21 +97,18 @@ async function persistConfig() {
   }
 }
 
-// Fetch Live Global Gold/Silver + USD/INR Automatically
 async function fetchLiveMarketRates() {
   try {
     let xauUsd = 0;
     let xagUsd = 0;
-    let usdInr = 86;
+    let usdInr = store.live.spot.usdInr || 86.5;
 
-    // 1. Live USD to INR
     const fxRes = await fetch('https://open.er-api.com/v6/latest/USD', { signal: AbortSignal.timeout(8000) });
     if (fxRes.ok) {
       const fxData = await fxRes.json();
-      if (fxData?.rates?.INR > 50) usdInr = fxData.rates.INR;
+      if (fxData?.rates?.INR > 50) usdInr = Number(fxData.rates.INR.toFixed(3));
     }
 
-    // 2. Live Gold & Silver Spot (GoldAPI if key provided, else free public feed)
     if (GOLD_API_KEY) {
       const headers = { 'x-access-token': GOLD_API_KEY, 'Content-Type': 'application/json' };
       const [gRes, sRes] = await Promise.all([
@@ -125,9 +130,12 @@ async function fetchLiveMarketRates() {
       if (sData?.price > 5) xagUsd = sData.price;
     }
 
-    // 3. Convert Troy Ounce USD -> Indian 10g Gold & 1Kg Silver
+    store.live.spot.usdInr = usdInr;
     let updated = false;
+
     if (xauUsd > 500) {
+      store.live.spot.goldUp = xauUsd >= store.live.spot.goldUsd;
+      store.live.spot.goldUsd = Number(xauUsd.toFixed(2));
       lastApiGold24 = Math.round(((xauUsd / 31.1034768) * 10) * usdInr * INDIA_DUTY_FACTOR);
       const finalGold = lastApiGold24 + (store.config.goldOffset || 0);
       store.config.baseGold24 = finalGold;
@@ -138,6 +146,8 @@ async function fetchLiveMarketRates() {
     }
 
     if (xagUsd > 5) {
+      store.live.spot.silverUp = xagUsd >= store.live.spot.silverUsd;
+      store.live.spot.silverUsd = Number(xagUsd.toFixed(2));
       lastApiSilver = Math.round(((xagUsd / 31.1034768) * 1000) * usdInr * INDIA_DUTY_FACTOR);
       const finalSilver = lastApiSilver + (store.config.silverOffset || 0);
       store.config.baseSilver = finalSilver;
@@ -173,7 +183,8 @@ async function initDatabase() {
           goldOffset: savedCfg.goldOffset || 0,
           silverOffset: savedCfg.silverOffset || 0,
           autoTick: savedCfg.autoTick,
-          tickerNotice: savedCfg.tickerNotice
+          tickerNotice: savedCfg.tickerNotice,
+          cityName: savedCfg.cityName || 'AHMEDABAD & RAJKOT'
         };
       } else {
         await ConfigModel.create({ key: 'main', ...store.config });
@@ -201,7 +212,6 @@ async function initDatabase() {
   store.live.silverHigh = store.config.baseSilver;
   store.live.silverLow = store.config.baseSilver;
 
-  // Fetch live rate immediately on start, then every 60 seconds
   await fetchLiveMarketRates();
   setInterval(fetchLiveMarketRates, 60000);
 }
@@ -216,7 +226,6 @@ async function sendOwnerWhatsAppAlert(order) {
   } catch (err) {}
 }
 
-// Smooth tick around live market rate
 setInterval(() => {
   if (store.config.autoTick) {
     const gDelta = Math.round((Math.random() - 0.5) * 30);
@@ -244,14 +253,12 @@ io.on('connection', (socket) => {
   });
 
   socket.on('updateConfig', async (newConfig) => {
-    // Auto-calibrate local city difference relative to live API
     if (lastApiGold24 > 0 && newConfig.baseGold24) {
       newConfig.goldOffset = newConfig.baseGold24 - lastApiGold24;
     }
     if (lastApiSilver > 0 && newConfig.baseSilver) {
       newConfig.silverOffset = newConfig.baseSilver - lastApiSilver;
     }
-
     store.config = { ...store.config, ...newConfig };
     store.live.gold24 = store.config.baseGold24;
     store.live.silver = store.config.baseSilver;
@@ -295,9 +302,10 @@ io.on('connection', (socket) => {
     }
   });
 });
-// Android & iOS App (PWA) Support
+
+// PWA App Icon, Manifest & Service Worker
 app.get('/icon.svg', (req, res) => {
-  res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#090d16"/><circle cx="256" cy="256" r="200" fill="#f5b942"/><text x="256" y="295" font-family="Arial,sans-serif" font-weight="900" font-size="180" text-anchor="middle" fill="#090d16">JA</text></svg>`);
+  res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#dd4b16"/><circle cx="256" cy="256" r="195" fill="#ffffff"/><text x="256" y="295" font-family="Georgia,serif" font-weight="900" font-size="180" text-anchor="middle" fill="#dd4b16">JA</text></svg>`);
 });
 
 app.get('/manifest.json', (req, res) => {
@@ -306,8 +314,8 @@ app.get('/manifest.json', (req, res) => {
     short_name: 'Jay Ambe',
     start_url: '/',
     display: 'standalone',
-    background_color: '#090d16',
-    theme_color: '#f5b942',
+    background_color: '#ffffff',
+    theme_color: '#dd4b16',
     icons: [{ src: '/icon.svg', sizes: '192x192 512x512', type: 'image/svg+xml', purpose: 'any' }]
   });
 });
@@ -322,6 +330,7 @@ app.get('/sw.js', (req, res) => {
     });
   `);
 });
+
 server.listen(PORT, () => {
   console.log(`Jay Ambe Jewellers Server running at http://localhost:${PORT}`);
 });
