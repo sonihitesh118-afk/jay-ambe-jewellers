@@ -295,7 +295,33 @@ io.on('connection', (socket) => {
     }
   });
 });
+// Android & iOS App (PWA) Support
+app.get('/icon.svg', (req, res) => {
+  res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="100" fill="#090d16"/><circle cx="256" cy="256" r="200" fill="#f5b942"/><text x="256" y="295" font-family="Arial,sans-serif" font-weight="900" font-size="180" text-anchor="middle" fill="#090d16">JA</text></svg>`);
+});
 
+app.get('/manifest.json', (req, res) => {
+  res.json({
+    name: 'Jay Ambe Jewellers - Live Bullion',
+    short_name: 'Jay Ambe',
+    start_url: '/',
+    display: 'standalone',
+    background_color: '#090d16',
+    theme_color: '#f5b942',
+    icons: [{ src: '/icon.svg', sizes: '192x192 512x512', type: 'image/svg+xml', purpose: 'any' }]
+  });
+});
+
+app.get('/sw.js', (req, res) => {
+  res.type('application/javascript').send(`
+    self.addEventListener('install', () => self.skipWaiting());
+    self.addEventListener('activate', () => self.clients.claim());
+    self.addEventListener('fetch', (e) => {
+      if (e.request.method !== 'GET') return;
+      e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+    });
+  `);
+});
 server.listen(PORT, () => {
   console.log(`Jay Ambe Jewellers Server running at http://localhost:${PORT}`);
 });
