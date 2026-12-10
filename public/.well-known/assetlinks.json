@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.onrender.jay_ambe_jewellers.twa",
+        "sha256_cert_fingerprints": ["49:1D:32:11:EE:DD:70:64:3D:9B:B8:28:C4:95:F0:C0:91:21:0D:AA:EC:24:D7:9F:35:9F:47:BE:C7:05:5F:54"]
+      }
+    }]
